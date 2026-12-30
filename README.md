@@ -1,7 +1,7 @@
 # PoE 2 ring valuation and paper trading
 
 This project is independent of Grinding Gear Games and has no GGG endorsement.
-It accepts user-supplied ring records. The only network client reads historical
+It accepts user-supplied ring records. The currency client reads historical
 [public exchange data](https://www.pathofexile.com/developer/docs/reference#currencyexchange).
 There is no trade-site crawler, account login or game automation.
 
@@ -213,3 +213,25 @@ The model needs 100 strictly earlier, varied observations. It retrains on
 restart and every 25 additional earlier observations. A review signal requires
 an ask at most 5 div, at least 1 div below both Q10 and the comparable median,
 and at least 35% below both. These are experimental asking-price comparisons.
+
+## One-shot search on an authorized compatible service
+
+search_feed.py adds an optional network client. No marketplace service is
+configured. Use only a service where you have permission to automate queries
+and retain observations. Rate limits alone do not establish that permission.
+The request and response contract is tested with mocks only. No live rare-item
+provider has been verified. See the [GGG developer policy](https://www.pathofexile.com/developer/docs).
+
+```powershell
+uv run search_feed.py --service $env:AUTHORIZED_MARKET_ROOT --user-agent $env:MARKET_AGENT --league "Example" --base "Gold Ring" --sort indexed
+```
+
+The root must be HTTPS including any API version prefix. Supply your own
+identifying agent. One invocation searches one base, deduplicates IDs against
+the log and fetches at most ten IDs per batch. Only the returned search page
+is considered. Use --sort price for ascending asks. The program sends no
+account credentials, follows no redirects and places no orders. Use one process
+per log. Currency conversion requires the same cache as the monitor.
+Throttle state is in memory within the invocation. The client paces requests
+from advertised windows and retries a 429 once with numeric Retry-After.
+Other HTTP errors stop the run. There is no background polling.
