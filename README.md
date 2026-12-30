@@ -235,3 +235,20 @@ per log. Currency conversion requires the same cache as the monitor.
 Throttle state is in memory within the invocation. The client paces requests
 from advertised windows and retries a 429 once with numeric Retry-After.
 Other HTTP errors stop the run. There is no background polling.
+
+### PoE 2 Trade preset
+
+Use only within your GGG approval. Preview the query offline with a placeholder league
+
+```powershell
+uv run search_feed.py --ggg --league "Example" --base "Gold Ring" --divine-only --dry-run
+```
+
+For one live search set MARKET_AGENT to your approved application identity,
+substitute the league and base, and remove --dry-run. The preset requests at
+most 10 unseen IDs by default. Use --limit 1 through 100 within your allowance.
+The limit counts IDs, not requests. A 10-ID run can issue one search and one
+fetch, plus at most one retry per request on numeric Retry-After. The optional
+--divine-only filter avoids needing hourly conversion data but biases the sample.
+Keep a separate --log for each league and base. The preset was tested offline
+against simulated responses only. It sends no account credentials.

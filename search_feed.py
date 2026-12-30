@@ -2,6 +2,8 @@
 
 import argparse
 import json
+import os
+from decimal import InvalidOperation
 import re
 import time
 from datetime import datetime, timezone
@@ -12,6 +14,9 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from item_parser import load
 from monitor import Monitor
+
+
+GGG_ROOT = "https://www.pathofexile.com/api/trade2"
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -81,7 +86,7 @@ class Client:
                 )
 
 
-def records(client, league, base, seen, sort="indexed"):
+def search_request(league, base, sort, divine_only):
     query = {
         "query": {
             "type": base,
@@ -89,13 +94,22 @@ def records(client, league, base, seen, sort="indexed"):
         },
         "sort": {sort: "desc" if sort == "indexed" else "asc"},
     }
-    found = client.request("search", "/search/poe2/" + quote(league, safe=""), query)
+    if divine_only:
+        query["query"]["filters"]["trade_filters"] = {
+            "filters": {"price": {"option": "divine"}}
+        }
+    return "/search/poe2/" + quote(league, safe=""), query
+
+
+def records(client, league, base, seen, sort="indexed", limit=100, divine_only=False):
+    path, query = search_request(league, base, sort, divine_only)
+    found = client.request("search", path, query)
     ids = list(dict.fromkeys(found["result"]))
     if any(
         not isinstance(i, str) or not re.fullmatch(r"[a-zA-Z0-9_-]+", i) for i in ids
     ):
         raise ValueError("Unexpected listing identifier")
-    ids = [i for i in ids if i not in seen]
+    ids = [i for i in ids if i not in seen][:limit]
     suffix = "?" + urlencode({"query": found["id"]})
     for start in range(0, len(ids), 10):
         group = ids[start : start + 10]
@@ -110,6 +124,7 @@ def records(client, league, base, seen, sort="indexed"):
             price = (result.get("listing") or {}).get("price")
             if (
                 not price
+                or (divine_only and price.get("currency") not in ("divine", "div"))
                 or item.get("baseType") != base
                 or item.get("frameType", 2) != 2
             ):
@@ -125,29 +140,60 @@ def records(client, league, base, seen, sort="indexed"):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument(
-        "--service", required=True, help="Authorized API root including version prefix"
+    target = p.add_mutually_exclusive_group(required=True)
+    target.add_argument(
+        "--service", help="Authorized API root including version prefix"
     )
-    p.add_argument("--user-agent", required=True)
+    target.add_argument(
+        "--ggg", action="store_true", help="Use GGG PoE 2 Trade with permission"
+    )
+    p.add_argument("--user-agent", default=os.getenv("MARKET_AGENT"))
+    p.add_argument("--limit", type=int, choices=range(1, 101), metavar="1-100")
+    p.add_argument("--divine-only", action="store_true")
+    p.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Preview without sending requests or writing data",
+    )
     p.add_argument("--league", required=True)
     p.add_argument("--base", required=True)
     p.add_argument("--sort", choices=["indexed", "price"], default="indexed")
     p.add_argument("--log", type=Path, default=Path("private/observed.jsonl"))
     a = p.parse_args()
+    root = GGG_ROOT if a.ggg else a.service
+    limit = a.limit or (10 if a.ggg else 100)
+    if a.dry_run:
+        path, query = search_request(a.league, a.base, a.sort, a.divine_only)
+        print(
+            json.dumps(
+                dict(url=root.rstrip("/") + path, payload=query, max_ids=limit),
+                indent=2,
+            )
+        )
+        return
+    if not a.user_agent or not a.user_agent.strip():
+        p.error("Set MARKET_AGENT or --user-agent to the approved application identity")
     cache = Path("private/fx")
     a.log.parent.mkdir(parents=True, exist_ok=True)
     history = load(a.log, cache) if a.log.exists() else []
     monitor = Monitor(history, a.league, a.base, cache)
-    client = Client(a.service, a.user_agent)
+    client = Client(root, a.user_agent)
     count = 0
-    for record in records(client, a.league, a.base, monitor.ids, a.sort):
+    for record in records(
+        client, a.league, a.base, monitor.ids, a.sort, limit, a.divine_only
+    ):
         try:
             print(json.dumps(monitor.accept(record, a.log)), flush=True)
             count += 1
-        except (ValueError, KeyError, FileNotFoundError) as exc:
+        except (ValueError, KeyError, FileNotFoundError, InvalidOperation) as exc:
             print("Skipped", record["id"], str(exc))
     print(count, "new observations")
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except HTTPError as exc:
+        raise SystemExit(
+            f"Trade service returned HTTP {exc.code}. Stopped. Check authorized access and retry policy."
+        ) from None

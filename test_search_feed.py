@@ -69,3 +69,63 @@ class SearchTests(TestCase):
         with self.assertRaises(HTTPError):
             Client("https://example.invalid", "test", opener).request("search", "/test")
         self.assertEqual(opener.open.call_count, 1)
+
+    def test_ggg_preview(self):
+        import sys
+        from search_feed import main
+
+        with (
+            patch.object(
+                sys,
+                "argv",
+                [
+                    "search_feed.py",
+                    "--ggg",
+                    "--league",
+                    "A B",
+                    "--base",
+                    "Gold Ring",
+                    "--dry-run",
+                ],
+            ),
+            patch("search_feed.build_opener") as op,
+            patch("builtins.print") as out,
+        ):
+            main()
+            op.assert_not_called()
+            info = json.loads(out.call_args.args[0])
+            self.assertEqual(info["max_ids"], 10)
+            self.assertEqual(
+                info["url"], "https://www.pathofexile.com/api/trade2/search/poe2/A%20B"
+            )
+
+    def test_ggg_limit_and_currency(self):
+        from search_feed import GGG_ROOT
+
+        op = Mock()
+        items = [
+            dict(
+                id=str(i),
+                item={"baseType": "Gold Ring"},
+                listing={"price": {"currency": cur, "amount": 1}},
+            )
+            for i, cur in enumerate(["divine", "exalted", "divine"])
+        ]
+        op.open.side_effect = [
+            response(dict(id="q", result=["0", "1", "2"])),
+            response(dict(result=items)),
+        ]
+        rows = list(
+            records(
+                Client(GGG_ROOT, "test", op),
+                "A",
+                "Gold Ring",
+                set(),
+                limit=2,
+                divine_only=True,
+            )
+        )
+        self.assertEqual([r["id"] for r in rows], ["0"])
+        self.assertTrue(
+            op.open.call_args.args[0].full_url.endswith("/fetch/0,1?query=q")
+        )
