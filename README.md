@@ -1,4 +1,94 @@
-# PoE 2 ring market simulator
+# PoE 2 ring valuation and paper trading
+
+This project is independent of Grinding Gear Games and has no GGG endorsement.
+It accepts user-supplied ring records. The only network client reads historical
+[public exchange data](https://www.pathofexile.com/developer/docs/reference#currencyexchange).
+There is no trade-site crawler, account login or game automation.
+
+## Replay asking prices
+
+Use Python 3.12 from the repository root in an activated virtual environment.
+
+```bash
+python -m pip install -r requirements.txt
+python demo_listings.py
+python backtesting.py private/demo.jsonl --budget 20 --cap 5 --margin 1 --discount 35
+python -m unittest -v
+```
+
+Open **private/replay.html** for the decision table. **private/replay.json**
+also includes neighbor IDs, nearest standardized distance, fold cutoffs (Unix
+seconds), unseen feature keys and observed fractions below each quantile.
+JSON monetary fields use hundredths of a Divine except mae_div. CLI amounts and
+HTML use Divines. Each run resets its simulated wallet and replaces these reports.
+
+The demo invents 800 asks including occasional price cuts. Three expanding
+windows score 600 later listings. In the initial run the wallet spent 19.85 of
+20 div on 10 simulated buys. Mean absolute error was 0.911 div
+(Q50 predictions). About 20.7% of asks were below
+Q10. The quantiles are poorly calibrated. These numbers establish neither real
+market accuracy nor profitability.
+
+### Supply your own listings
+
+Use one JSON object per line, one league and ring base per file. Use the first
+observation of each distinct listing and avoid relists of identical items.
+Supply only permitted data. No seller fields or credentials are needed.
+Example with optional fields for known crafting slots and monitoring history
+
+```json
+{"id":"local-1","observed_at":"2025-09-01T01:15:00Z","tracked_until":"2025-09-02T03:00:00Z","league":"Rise of the Abyssal","listing":{"price":{"amount":100,"currency":"exalted"}},"item":{"baseType":"Gold Ring","ilvl":80,"rarity":"Rare","openPrefixes":1,"explicitMods":["+90 to maximum Life","+24% to Fire Resistance"],"extended":{"mods":{"explicit":[{"tier":"P3"}]}}}}
+```
+
+Use a trade-shaped item object or an English copied rare ring string with
+Rarity, name, base, Item Level and modifier lines in the item field.
+Outer metadata and price are required even with pasted text. observed_at
+is when you first saw the listing. Every timestamp must include a UTC offset.
+The parser handles a subset of English stat lines. It counts other modifier
+patterns without learning their rolls. Tier tags come from extended.mods.explicit.
+Open slots need explicit openPrefixes and openSuffixes values, otherwise -1
+means unknown. Complex hybrids, unusual text or implicit annotations may need
+manual normalization. Inspect feature_engineering.py before applying to new gear.
+
+Supply ended_at for observed disappearance, or tracked_until for a listing
+still present at the last check. Leave both out for untracked snapshots.
+The cohort Kaplan–Meier 24h estimate is omitted for incomplete tracking
+or insufficient follow-up. Future events are censored at the training cutoff.
+A withdrawal counts as disappearance. This descriptive metric is separate
+from the purchase rule.
+
+### Currency conversion
+
+Divine prices require no downloads. For other prices cache the previous
+completed UTC hour for each observation. The example above uses Unix hour
+1756684800. Pass an identifiable user agent following GGG's developer policy.
+
+```bash
+python currency_exchange.py 1756684800 --hours 1 --user-agent "OAuth YOUR_APP/1.0 (contact: YOUR_CONTACT)"
+python backtesting.py private/listings.jsonl --folds 3
+```
+
+The downloader accepts 1–24 hours per call, skips cached hours and stops
+on HTTP errors. Respect retry instructions before resuming. Conversion uses
+the league-specific ratio of traded volumes against Divine Orbs. Supply divine,
+div, exalted, chaos or the full currency metadata ID. No current-hour estimates,
+interpolation or fallback between leagues. Missing rates or sub-precision prices
+abort the import. Values are rounded half up to 0.01 div.
+
+### How replay works
+
+Split distinct observation times into folds + 1 blocks. Keep at least 100
+records in the first block (400 distinct times recommended for three folds).
+Refit on strictly earlier blocks only. CatBoost jointly estimates Q10, Q25,
+Q50, Q75 and Q90 of asking prices. Sort outputs to remove quantile crossings.
+Compare against the median of 50 nearest standardized historical feature vectors.
+Both estimates use the same history and can share biases. No distance cutoff
+is applied. Unseen feature keys trigger a skip. For other items the smaller
+of Q10 and the comparable median must meet the spending, discount and margin
+rules below. Simulated fills assume immediate availability. No resale is modeled.
+
+## Original workflow for confirmed transactions
+
 
 Estimate rare ring prices and automatically buy qualifying listings with a paper wallet.
 All included data is fictional. Everything runs offline. There is no game connection,
