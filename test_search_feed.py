@@ -129,3 +129,16 @@ class SearchTests(TestCase):
         self.assertTrue(
             op.open.call_args.args[0].full_url.endswith("/fetch/0,1?query=q")
         )
+
+    def test_exact_projectile_levels(self):
+        from search_feed import search_request
+
+        _, payload = search_request(
+            "Conquerors of Wraeclast", "Gold Ring", "indexed", False, 3
+        )
+        group = payload["query"]["stats"][0]
+        self.assertEqual(group["value"], {"min": 1})
+        self.assertEqual(len(group["filters"]), 3)
+        for f in group["filters"]:
+            self.assertEqual(f["value"], {"min": 3, "max": 3})
+            self.assertTrue(f["id"].endswith(".stat_1202301673"))

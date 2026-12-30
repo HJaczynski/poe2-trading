@@ -86,7 +86,7 @@ class Client:
                 )
 
 
-def search_request(league, base, sort, divine_only):
+def search_request(league, base, sort, divine_only, projectile_level=None):
     query = {
         "query": {
             "type": base,
@@ -94,6 +94,20 @@ def search_request(league, base, sort, divine_only):
         },
         "sort": {sort: "desc" if sort == "indexed" else "asc"},
     }
+    if projectile_level is not None:
+        query["query"]["stats"] = [
+            {
+                "type": "count",
+                "value": {"min": 1},
+                "filters": [
+                    {
+                        "id": f"{kind}.stat_1202301673",
+                        "value": {"min": projectile_level, "max": projectile_level},
+                    }
+                    for kind in ("explicit", "fractured", "desecrated")
+                ],
+            }
+        ]
     if divine_only:
         query["query"]["filters"]["trade_filters"] = {
             "filters": {"price": {"option": "divine"}}
@@ -101,9 +115,19 @@ def search_request(league, base, sort, divine_only):
     return "/search/poe2/" + quote(league, safe=""), query
 
 
-def records(client, league, base, seen, sort="indexed", limit=100, divine_only=False):
-    path, query = search_request(league, base, sort, divine_only)
+def records(
+    client,
+    league,
+    base,
+    seen,
+    sort="indexed",
+    limit=100,
+    divine_only=False,
+    projectile_level=None,
+):
+    path, query = search_request(league, base, sort, divine_only, projectile_level)
     found = client.request("search", path, query)
+    print("Matching listings:", found.get("total", len(found["result"])))
     ids = list(dict.fromkeys(found["result"]))
     if any(
         not isinstance(i, str) or not re.fullmatch(r"[a-zA-Z0-9_-]+", i) for i in ids
@@ -149,6 +173,7 @@ def main():
     )
     p.add_argument("--user-agent", default=os.getenv("MARKET_AGENT"))
     p.add_argument("--limit", type=int, choices=range(1, 101), metavar="1-100")
+    p.add_argument("--projectile-level", type=int, choices=range(1, 21), metavar="N")
     p.add_argument("--divine-only", action="store_true")
     p.add_argument(
         "--dry-run",
@@ -163,7 +188,9 @@ def main():
     root = GGG_ROOT if a.ggg else a.service
     limit = a.limit or (10 if a.ggg else 100)
     if a.dry_run:
-        path, query = search_request(a.league, a.base, a.sort, a.divine_only)
+        path, query = search_request(
+            a.league, a.base, a.sort, a.divine_only, a.projectile_level
+        )
         print(
             json.dumps(
                 dict(url=root.rstrip("/") + path, payload=query, max_ids=limit),
@@ -180,7 +207,14 @@ def main():
     client = Client(root, a.user_agent)
     count = 0
     for record in records(
-        client, a.league, a.base, monitor.ids, a.sort, limit, a.divine_only
+        client,
+        a.league,
+        a.base,
+        monitor.ids,
+        a.sort,
+        limit,
+        a.divine_only,
+        a.projectile_level,
     ):
         try:
             print(json.dumps(monitor.accept(record, a.log)), flush=True)

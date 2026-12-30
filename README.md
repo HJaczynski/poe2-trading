@@ -219,7 +219,7 @@ and at least 35% below both. These are experimental asking-price comparisons.
 search_feed.py adds an optional network client. No marketplace service is
 configured. Use only a service where you have permission to automate queries
 and retain observations. Rate limits alone do not establish that permission.
-The request and response contract is tested with mocks only. No live rare-item
+The fetch response contract is tested with mocks only. No live bulk
 provider has been verified. See the [GGG developer policy](https://www.pathofexile.com/developer/docs).
 
 ```powershell
@@ -250,5 +250,16 @@ most 10 unseen IDs by default. Use --limit 1 through 100 within your allowance.
 The limit counts IDs, not requests. A 10-ID run can issue one search and one
 fetch, plus at most one retry per request on numeric Retry-After. The optional
 --divine-only filter avoids needing hourly conversion data but biases the sample.
-Keep a separate --log for each league and base. The preset was tested offline
+Keep a separate --log for each league and base. The preset was initially tested offline
 against simulated responses only. It sends no account credentials.
+
+For exact projectile skill levels, use the following PowerShell command after
+setting MARKET_AGENT. Omit --projectile-level to search without that requirement.
+
+```powershell
+uv run search_feed.py --ggg --league "Conquerors of Wraeclast" --base "Gold Ring" --projectile-level 3 --log private/cow-gold.jsonl
+```
+
+This checks for at least one matching explicit, fractured or desecrated stat.
+The live search returned zero for this combination during testing. The same
+search without the modifier returned IDs. No matching item was fetched.
