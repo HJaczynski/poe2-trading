@@ -20,6 +20,37 @@ STATS = {
 }
 
 
+def modifier_lines(raw, kind):
+    """Normalize display text without turning arbitrary JSON into model features."""
+    if raw is None:
+        return
+    if isinstance(raw, (str, dict)):
+        raw = [raw]
+    if not isinstance(raw, list):
+        raise ValueError(f"Unsupported {kind} container: {type(raw).__name__}")
+    for i, entry in enumerate(raw):
+        if entry is None:
+            continue
+        if isinstance(entry, dict):
+            entry = next(
+                (
+                    entry[k]
+                    for k in ("text", "string", "description", "value", "mod")
+                    if isinstance(entry.get(k), str) and entry[k].strip()
+                ),
+                None,
+            )
+            if entry is None:
+                raise ValueError(f"Missing display text in {kind}[{i}]")
+        if isinstance(entry, list) and all(isinstance(part, str) for part in entry):
+            entry = " ".join(entry)
+        if not isinstance(entry, str):
+            raise ValueError(f"Unsupported {kind}[{i}]: {type(entry).__name__}")
+        for line in entry.splitlines():
+            if line.strip():
+                yield line.strip()
+
+
 def features(row):
     item = row["item"]
     f = Counter(
@@ -37,7 +68,7 @@ def features(row):
         "craftedMods",
         "fracturedMods",
     ):
-        lines = item.get(kind, [])
+        lines = list(modifier_lines(item.get(kind), kind))
         f[kind] = len(lines)
         for line in lines:
             m = re.fullmatch(r"[+]?(\d+)%? (.+)", line)

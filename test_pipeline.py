@@ -82,3 +82,56 @@ class Pipeline(unittest.TestCase):
             replay(rows + [rows[0]])
         with self.assertRaises(ValueError):
             replay(rows + [dict(rows[0], id="extra", league="other")])
+
+    def test_structured_modifier_text(self):
+        item = {
+            "ilvl": 80,
+            "explicitMods": ["+80 to maximum Life", "+10% to Cold Resistance"],
+        }
+        expected = features({"item": item})
+        item.update(
+            implicitMods=None,
+            explicitMods=[
+                None,
+                {"text": "+80 to maximum Life"},
+                {"value": "+10% to Cold Resistance"},
+            ],
+        )
+        self.assertEqual(features({"item": item}), expected)
+        item["explicitMods"] = "+80 to maximum Life\n+10% to Cold Resistance"
+        self.assertEqual(features({"item": item}), expected)
+
+    def test_unsupported_modifier_is_rejected(self):
+        for entry in [42, {"id": "unknown"}, [True]]:
+            with self.assertRaisesRegex(ValueError, "explicitMods"):
+                features({"item": {"ilvl": 80, "explicitMods": [entry]}})
+
+    def test_bad_listing_does_not_stop_search(self):
+        import sys
+        from search_feed import main
+
+        with TemporaryDirectory() as tmp:
+            log = Path(tmp) / "feed.jsonl"
+            rows = list(islice(demo(), 2))
+            rows[0]["item"]["explicitMods"] = [{"bad": True}]
+            rows[1]["item"]["implicitMods"] = [{"text": "+8 to Intelligence"}]
+            argv = [
+                "search_feed.py",
+                "--ggg",
+                "--user-agent",
+                "test",
+                "--league",
+                "Synthetic",
+                "--base",
+                "Demo Ring",
+                "--log",
+                str(log),
+                "--divine-only",
+            ]
+            with (
+                patch.object(sys, "argv", argv),
+                patch("search_feed.records", return_value=rows),
+                patch("builtins.print", wraps=print),
+            ):
+                main()
+            self.assertEqual(json.loads(log.read_text())["id"], rows[1]["id"])
