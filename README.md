@@ -182,3 +182,34 @@ python market.py --sales private/sales.csv --listings private/listings.csv --mod
 The importer checks IDs and cohort, sorts by UTC time and replaces private/sales.csv
 with the normalized data. It cannot verify sales or infer missing modifiers. Use
 a separate wallet per cohort. Python 3.12 is recommended.
+
+## Monitor incoming observations with uv
+
+This local monitor has no connection to the trade website. Use an English
+rare ring copied manually or a permitted append-only JSONL export. It never
+places orders. From the project root after uv init and uv add -r requirements.txt numpy
+
+```powershell
+uv run monitor.py --league "Your league" --base "Gold Ring"
+```
+
+Use a stable listing ID, enter the price in Divines, paste the item, then type
+a single dot on its own line. Leave the ID blank to exit. Normalized records
+are appended to private/observed.jsonl. Use a separate --log per league and base.
+Run one writer per log. For a supplied file use the listing schema above,
+in chronological order, with one complete newline-terminated object per line.
+
+```powershell
+uv run monitor.py --league "Your league" --base "Gold Ring" --follow private/inbox.jsonl
+```
+
+The existing input file is read from the beginning, then checked for appends
+every 250 ms. Restart after rotation. Already recorded IDs are skipped. Invalid
+records are skipped with diagnostics. Non-Divine prices require cached rates.
+The log stores normalized asks, not outcome history. Use the original tracking
+dataset for survival analysis. Avoid selecting only bargains for training.
+
+The model needs 100 strictly earlier, varied observations. It retrains on
+restart and every 25 additional earlier observations. A review signal requires
+an ask at most 5 div, at least 1 div below both Q10 and the comparable median,
+and at least 35% below both. These are experimental asking-price comparisons.
