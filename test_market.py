@@ -35,3 +35,41 @@ class Tests(unittest.TestCase):
         self.assertIsNone(m.predict(d))
         self.assertTrue(strong(cents(a["ask_div"]), m.predict(a)[0]))
         self.assertFalse(strong(cents(b["ask_div"]), m.predict(b)[0]))
+
+
+class ReplayTests(unittest.TestCase):
+    def test_catboost(self):
+        m = Valuation(list(read("examples/sales.csv")), "catboost")
+        a, b, _, d = read("examples/listings.csv")
+        self.assertEqual(m.predict(a), m.predict(b))
+        self.assertIsNone(m.predict(d))
+
+    def test_adwin(self):
+        from market import drift_points
+
+        self.assertFalse(drift_points([0.5] * 500))
+        self.assertTrue(500 < drift_points([0.5] * 500 + [0.85] * 500)[0] <= 1000)
+
+    def test_import(self):
+        from import_sales import normalize
+
+        rows = [
+            dict(
+                r,
+                sale_id=str(i),
+                league="test",
+                base="ring",
+                sold_at="2026-02-01T10:00:00+00:00",
+            )
+            for i, r in enumerate(list(read("examples/sales.csv"))[:125])
+        ]
+        rows[-1].update(sold_at="2026-02-01T11:00:00+02:00", sold_div="33")
+        self.assertEqual(normalize(rows)[0][-1], 33)
+        with self.assertRaises(ValueError):
+            normalize(rows + [rows[0]])
+        with self.assertRaises(ValueError):
+            normalize(rows + [dict(rows[0], sale_id="extra", base="other")])
+
+
+if __name__ == "__main__":
+    unittest.main()

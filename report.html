@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rare rings · Market replay</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#10171d;color:#eef3f6;font:15px system-ui}
+main{max-width:1080px;margin:auto;padding:5vw 20px}header,.row{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+small,b{color:#8ae3cc}h1{font-size:38px;letter-spacing:-1.6px;margin:6px 0}h2{font-size:19px;margin:0 0 16px}
+section{padding:24px;margin-top:22px;border:1px solid #344049;background:#18232c;border-radius:14px;overflow:auto}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;white-space:nowrap}
+td,th{text-align:right;padding:12px 8px;border-bottom:1px solid #344049}
+td:first-child,th:first-child{text-align:left}th,p,label{color:#adbeca;font-weight:400}
+input{accent-color:#80e0ca;vertical-align:middle}p{line-height:1.55;margin-bottom:0}
+svg{width:100%;height:100px;margin-top:12px}#source{color:#ffcb83}tr.good{color:#8ae3cc}
+</style>
+<main>
+<header><div><small>POE 2 &nbsp; / &nbsp; OFFLINE REPLAY</small><h1>Rare rings</h1><span id="source"></span></div><b id="balance"></b></header>
+<section>
+<div class="row"><h2>Listing decisions</h2><label>Minimum discount <input id="cut" type="range" min="1" max="99"><b id="pct"></b></label></div>
+<table><thead><tr><th>Listing</th><th>Ask</th><th>Low</th><th>Median</th><th>Run decision</th><th>Preview</th></tr></thead><tbody id="items"></tbody></table>
+<p id="policy"></p>
+</section>
+<section>
+<h2>Model comparison</h2>
+<table><thead><tr><th>Model</th><th>Scored</th><th>Mean absolute error</th><th>Below low · target 20%</th><th>ADWIN alerts</th></tr></thead><tbody id="models"></tbody></table>
+<p id="plotLabel"></p>
+<svg viewBox="0 0 920 100" preserveAspectRatio="none" role="img" aria-label="Absolute error by scored sale"><polyline id="curve" fill="none" stroke="#8ae3cc" stroke-width="2"/></svg>
+<p id="drift"></p>
+</section>
+</main>
+<script>
+const data=__DATA__;
+const el=id=>document.getElementById(id);
+const money=x=>x===null?'—':(x/100).toFixed(2);
+function add(id,values,good=false){
+ const tr=el(id).insertRow();
+ if(good)tr.className='good';
+ for(const value of values)tr.insertCell().textContent=value;
+}
+el('source').textContent=(data.demo?'Synthetic sales':'Imported sales')+' · '+(data.sample?'Demo listings':'Imported listings')+' · Divine Orbs';
+el('balance').textContent=data.cash===null?'Review only':'Paper balance  '+money(data.cash)+' div';
+el('cut').value=data.discount;
+function draw(){
+ const cut=Number(el('cut').value);
+ el('pct').textContent=cut+'%';
+ el('items').replaceChildren();
+ for(const [id,ask,low,mid,result] of data.rows){
+  const yes=low!==null&&ask<=data.cap&&low-ask>=data.margin&&ask*100<=low*(100-cut);
+  add('items',[id,money(ask),money(low),money(mid),result,yes?'Qualifies':'Skip'],yes);
+ }
+}
+el('cut').oninput=draw;
+draw();
+el('policy').textContent='Run used '+data.model+' at '+data.discount+'% discount, '+money(data.cap)+' div cap and '+money(data.margin)+' div minimum margin. Preview ignores balance and duplicates. Moving the slider leaves the wallet unchanged.';
+for(const [name,r] of Object.entries(data.results)){
+ add('models',[name,r.errors.length+' / '+r.total,r.mae.toFixed(3)+' div',(100*r.below).toFixed(1)+'%',r.alerts.length],name===data.model);
+}
+const r=data.results[data.model],peak=r.errors.reduce((a,b)=>Math.max(a,b),.01);
+el('plotLabel').textContent='Absolute error · '+data.model+' · oldest to newest · scale 0–'+peak.toFixed(2)+' div';
+el('curve').setAttribute('points',r.errors.map((e,i)=>[920*i/Math.max(1,r.errors.length-1),98-96*e/peak].join(',')).join(' '));
+el('drift').textContent=(r.alerts.length?'ADWIN flagged scored sales '+r.alerts.join(', ')+'.':'No change detected in relative pricing bias.')+' Alerts cover only this holdout. Short windows can miss shifts.';
+</script></html>
