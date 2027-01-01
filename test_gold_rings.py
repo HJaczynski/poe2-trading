@@ -7,7 +7,7 @@ from gold_rings import LEAGUE, match, search, simulate
 
 
 def listing(key="a", price=5, **overrides):
-    return {"id": key, "item": {"baseType": "Gold Ring", "frameType": 0, **overrides},
+    return {"id": key, "item": {"baseType": "Gold Ring", "frameType": 0, "ilvl": 80, **overrides},
             "listing": {"price": {"currency": "exalted", "amount": price}}}
 
 
@@ -19,6 +19,15 @@ class RingTests(unittest.TestCase):
         other = listing()
         other["listing"]["price"]["currency"] = "divine"
         self.assertIsNone(match(other, LEAGUE))
+
+    def test_item_level(self):
+        for level in (79, None, "80", False):
+            self.assertIsNone(match(listing(ilvl=level), LEAGUE))
+        for level in (80, 81):
+            self.assertEqual(match(listing(ilvl=level), LEAGUE), Decimal(5))
+        missing = listing()
+        del missing["item"]["ilvl"]
+        self.assertIsNone(match(missing, LEAGUE))
 
     def test_rarity(self):
         for entry in [None, listing(frameType=2), listing(frameType=None),

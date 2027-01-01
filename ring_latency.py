@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from urllib.error import URLError
 
-from gold_rings import LEAGUE, search
+from gold_rings import LEAGUE, MIN_ILVL, search
 from search_feed import GGG_ROOT, Client
 
 
@@ -34,10 +34,9 @@ class Timed:
         self.client = client
         self.calls = {}
         self.indexed = {}
+        self.levels = {}
 
     def request(self, kind, path, payload=None):
-        if kind == "search":
-            payload = {**payload, "sort": {"indexed": "desc"}}
         start = time.perf_counter()
         try:
             response = self.client.request(kind, path, payload)
@@ -46,6 +45,7 @@ class Timed:
         if kind == "fetch":
             for entry in response["result"]:
                 if isinstance(entry, dict) and isinstance(entry.get("listing"), dict):
+                    self.levels[entry["id"]] = (entry.get("item") or {}).get("ilvl")
                     self.indexed[entry["id"]] = entry["listing"].get("indexed")
         return response
 
@@ -53,14 +53,14 @@ class Timed:
 def measure(client, league):
     timed = Timed(client)
     start = time.perf_counter()
-    matches = search(timed, league)
+    matches = search(timed, league, newest=True)
     ready = time.perf_counter()
     detected = datetime.now(timezone.utc)
-    rows = [{"id": key, "ex": str(amount),
+    rows = [{"id": key, "ex": str(amount), "ilvl": timed.levels[key],
              "indexed_age_ms": age(timed.indexed.get(key), detected)}
             for key, amount in matches]
     rows.sort(key=lambda row: (row["indexed_age_ms"] is None, row["indexed_age_ms"]))
-    return {"league": league, "observed_utc": detected.isoformat(),
+    return {"league": league, "min_ilvl": MIN_ILVL, "observed_utc": detected.isoformat(),
             **timed.calls, "scan_ms": millis(ready-start), "matches": rows}, ready
 
 

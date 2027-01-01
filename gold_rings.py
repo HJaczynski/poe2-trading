@@ -12,6 +12,7 @@ from search_feed import GGG_ROOT, Client
 
 LEAGUE = "Conquerors of Wraeclast"
 CAP = 5
+MIN_ILVL = 80
 
 
 def match(entry, league):
@@ -21,6 +22,8 @@ def match(entry, league):
     if not isinstance(item, dict) or not isinstance(listing, dict):
         return None
     if item.get("baseType") != "Gold Ring" or item.get("league", league) != league:
+        return None
+    if type(item.get("ilvl")) is not int or item["ilvl"] < MIN_ILVL:
         return None
     frame = item.get("frameType")
     rarity = item.get("rarity")
@@ -42,17 +45,17 @@ def match(entry, league):
     return amount
 
 
-def search(client, league):
+def search(client, league, *, newest=False):
     path = "/search/poe2/" + quote(league, safe="")
     payload = {
         "query": {
             "type": "Gold Ring",
             "filters": {
-                "type_filters": {"filters": {"rarity": {"option": "normal"}}},
+                "type_filters": {"filters": {"rarity": {"option": "normal"}, "ilvl": {"min": MIN_ILVL}}},
                 "trade_filters": {"filters": {"price": {"option": "exalted", "max": CAP}}},
             },
         },
-        "sort": {"price": "asc"},
+        "sort": {"indexed": "desc"} if newest else {"price": "asc"},
     }
     result = client.request("search", path, payload)
     ids = list(dict.fromkeys(result["result"]))[:10]

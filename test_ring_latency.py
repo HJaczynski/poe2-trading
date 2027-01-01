@@ -17,7 +17,7 @@ class TimingTests(unittest.TestCase):
         client = Mock()
         client.request.side_effect = [
             {"id":"query", "result":["a"]},
-            {"result":[{"id":"a","item":{"frameType":0,"baseType":"Gold Ring"},
+            {"result":[{"id":"a","item":{"frameType":0,"ilvl":82,"baseType":"Gold Ring"},
                         "listing":{"price":{"currency":"exalted","amount":5}}}]},
         ]
         with patch("ring_latency.time.perf_counter",side_effect=[0,0,.1,.11,.21,.23]):
@@ -26,6 +26,9 @@ class TimingTests(unittest.TestCase):
         self.assertEqual(sample["search_ms"],100)
         self.assertEqual(sample["fetch_ms"],100)
         self.assertEqual(sample["matches"][0]["id"],"a")
+        self.assertEqual(sample["matches"][0]["ilvl"],82)
+        filters=client.request.call_args_list[0].args[2]["query"]["filters"]
+        self.assertEqual(filters["type_filters"]["filters"]["ilvl"], {"min":80})
         self.assertNotIn("manual",sample)
         self.assertEqual([x.args[0] for x in client.request.call_args_list],["search","fetch"])
         self.assertEqual(client.request.call_args_list[0].args[2]["sort"],{"indexed":"desc"})
